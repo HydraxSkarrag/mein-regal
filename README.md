@@ -41,6 +41,10 @@ installation puts on the screen.
   against the shelf - on the ISBN in the post first, on title and author second -
   and links each book to the review of it. Undecided matches are listed rather
   than guessed at.
+- **Import** from [Bookstats](https://bookstats.de) (the CSV export) and from
+  Reado (the data export, ZIP or JSON). The file is recognised by itself, a dry
+  run reports first, and books already on the shelf are completed rather than
+  added twice.
 - **Export** in three formats and a nightly **backup** of database, catalogue and
   covers, downloadable from the data page so a copy can leave the server.
 - Interface in German and English — `'language_switcher' => false` drops the
@@ -70,7 +74,8 @@ the one action that matters standing in front of a bookcase.
 
 ## Requirements
 
-PHP 8.1 or newer with `pdo_mysql`, `gd`, `mbstring`, `curl` and `simplexml`.
+PHP 8.1 or newer with `pdo_mysql`, `gd`, `mbstring`, `curl` and `simplexml`;
+`zip` as well for the backup of the covers and for reading a Reado export as it arrives.
 MySQL or MariaDB. HTTPS is not optional — no browser grants camera access over an
 unencrypted connection.
 
@@ -233,9 +238,28 @@ given a path in `.user.ini`. There is a commented line there for it.
 
 ### 6. Import an existing collection
 
-Upload the CSV under *Admin → Data*. First **without** the "really write" box —
+Two formats are read, and which one it is gets recognised from the file:
+
+| From | File | Brings |
+|---|---|---|
+| **Bookstats** | the CSV export | title, people, ISBN, year, genre, pages, binding, price, status, rating, dates, how it was acquired, notes |
+| **Reado** | the data export, as the ZIP it arrives in or the JSON inside | title, people, ISBN, publisher, pages, binding, language, price, status, rating, dates, series and volume |
+
+Upload it under *Admin → Data*. First **without** the "really write" box —
 that produces only the report naming duplicates, missing ISBNs and ambiguous
 author fields. Then with it.
+
+A shelf that already has books is fine. Those that are in the file are found by
+ISBN, or by title and author where one side has no ISBN, and only their blank
+fields are filled. Where shelf and file disagree about a reading status or a
+rating, the report says so and the shelf keeps what it has.
+
+What Reado does not export is missing afterwards: covers and the year of
+publication, which the nightly lookup finds by ISBN, and genres, of which the
+file only holds internal codes. A finish date that is really the day a whole
+collection was moved into Reado is left out; the real ones come from its reading
+journal. Books marked as not owned are skipped. The file also holds the account
+it came from - address, device tokens, comments - and none of that is read.
 
 Three thousand books are roughly 23,000 database statements, so five to twenty
 seconds depending on the server. It runs in one transaction: if it fails, nothing
@@ -246,6 +270,7 @@ With shell access:
 ```bash
 php bin/import.php --file=books.csv            # dry run, writes nothing
 php bin/import.php --file=books.csv --commit
+php bin/import.php --file=reado.zip            # the same for Reado
 ```
 
 ### 7. Set up the cron jobs

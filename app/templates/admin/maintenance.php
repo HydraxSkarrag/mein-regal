@@ -64,7 +64,7 @@ declare(strict_types=1);
   <p class="note mt-0"><?= e(t('maintenance.import.hint')) ?></p>
 
   <?php if ($bookCount > 0): ?>
-  <p class="note note--danger">
+  <p class="note">
     <?= e(t('maintenance.import.notempty', ['count' => $bookCount])) ?>
   </p>
   <?php endif; ?>
@@ -72,8 +72,8 @@ declare(strict_types=1);
   <form method="post" action="/admin/import" enctype="multipart/form-data">
     <?= $csrfField ?>
     <div class="field">
-      <label for="csv"><?= e(t('maintenance.import.file')) ?></label>
-      <input id="csv" type="file" name="csv" accept=".csv,text/csv" required>
+      <label for="csv"><?= e(t('maintenance.import.export')) ?></label>
+      <input id="csv" type="file" name="csv" accept=".csv,.zip,.json,text/csv,application/zip,application/json" required>
     </div>
     <div class="field">
       <label for="encoding"><?= e(t('maintenance.import.encoding')) ?></label>

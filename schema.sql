@@ -265,7 +265,7 @@ CREATE TABLE IF NOT EXISTS import_log (
     source_row INT UNSIGNED NOT NULL,
     isbn       VARCHAR(13)  NULL,
     title      VARCHAR(500) NULL,
-    -- imported | skipped | duplicate | warning | error
+    -- imported | filled | duplicate
     status     VARCHAR(20)  NOT NULL,
     message    VARCHAR(500) NULL,
     created_at DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,

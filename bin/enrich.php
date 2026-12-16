@@ -23,6 +23,7 @@ use App\Core\Config;
 use App\Core\CoverStorage;
 use App\Core\Database;
 use App\Core\Isbn;
+use App\Lookup\BookData;
 use App\Lookup\CoverFinder;
 use App\Lookup\DnbLookup;
 use App\Lookup\GoogleBooksLookup;
@@ -30,6 +31,7 @@ use App\Lookup\HttpClient;
 use App\Lookup\LookupChain;
 use App\Lookup\OpenLibraryLookup;
 use App\Repository\AuthorRepository;
+use App\Repository\BookRepository;
 use App\Repository\CoverRepository;
 use App\Repository\TagRepository;
 
@@ -105,6 +107,39 @@ function reopen(PDO $pdo, int $ownerId): int
 }
 
 /**
+ * A name for a book that came without one, and its people.
+ *
+ * An export may list a book by ISBN alone - one here had 95 such entries. The
+ * title is only taken where the placeholder stands, the people only where
+ * there is nobody: what is on the shelf outranks the catalogue, always.
+ *
+ * @return bool whether anything was written
+ */
+function nameFromRecord(BookRepository $books, AuthorRepository $authors, int $ownerId, int $bookId, BookData $found): bool
+{
+    $book = $books->findById($ownerId, $bookId);
+    if ($book === null) {
+        return false;
+    }
+    $changed = false;
+
+    if ($book['title'] === BookRepository::UNTITLED && $found->isUsable()) {
+        // Through update(), because the address follows the name.
+        $columns = ['title' => mb_substr(trim((string) $found->title), 0, 500)];
+        if (($book['subtitle'] ?? null) === null && $found->subtitle !== null) {
+            $columns['subtitle'] = mb_substr($found->subtitle, 0, 500);
+        }
+        $changed = $books->update($ownerId, $bookId, $columns);
+    }
+    if ($found->authors !== [] && $authors->contributorsOf($ownerId, [$bookId]) === []) {
+        $books->replaceAuthors($ownerId, $bookId, $found->authors, $authors);
+        $changed = true;
+    }
+
+    return $changed;
+}
+
+/**
  * @param array<string,mixed> $options
  */
 function enrich(
@@ -124,6 +159,7 @@ function enrich(
     );
     $covers = new CoverRepository($pdo);
     $authors = new AuthorRepository($pdo);
+    $shelf = new BookRepository($pdo);
     $tags = new TagRepository($pdo);
     $storage = new CoverStorage(PROJECT_ROOT . '/public/covers');
     $finder = new CoverFinder($chain, $covers, $storage);
@@ -156,6 +192,7 @@ function enrich(
                   OR b.published_year IS NULL
                   OR b.page_count IS NULL
                   OR b.language IS NULL
+                  OR b.title = ?
                 )
             AND NOT EXISTS (
                   SELECT 1 FROM isbn_cache ic
@@ -167,7 +204,7 @@ function enrich(
             b.id ASC
           LIMIT ' . (int) $limit
     );
-    $statement->execute([$ownerId, (new DateTimeImmutable('-30 days'))->format('Y-m-d H:i:s')]);
+    $statement->execute([$ownerId, BookRepository::UNTITLED, (new DateTimeImmutable('-30 days'))->format('Y-m-d H:i:s')]);
     $books = $statement->fetchAll();
 
     $stats += [
@@ -287,6 +324,9 @@ function enrich(
             $values[] = date('Y-m-d H:i:s');
             $values[] = $book['id'];
             $pdo->prepare('UPDATE books SET ' . implode(', ', $updates) . ' WHERE id = ?')->execute($values);
+        }
+        $named = nameFromRecord($shelf, $authors, $ownerId, (int) $book['id'], $found);
+        if ($updates !== [] || $named) {
             $stats['metadata']++;
         }
 

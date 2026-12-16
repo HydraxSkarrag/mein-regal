@@ -23,7 +23,7 @@ use App\Repository\BookRepository;
  *     those are the days the shelf was typed into Bookstats. They are kept but
  *     flagged, so no chart claims she bought 431 books in one afternoon.
  */
-final class BookstatsRow
+final class BookstatsRow implements ImportedBook
 {
     /** Days on which so many books were "received" that it must be a bulk entry. */
     public const BULK_THRESHOLD = 25;
@@ -62,7 +62,7 @@ final class BookstatsRow
     {
         $title = self::undoLatin1Loss(trim($this->raw['Titel'] ?? ''));
 
-        return $title !== '' ? $title : '(untitled)';
+        return $title !== '' ? $title : BookRepository::UNTITLED;
     }
 
     /**
@@ -100,6 +100,13 @@ final class BookstatsRow
         return Isbn::normalize($this->raw['ISBN'] ?? null);
     }
 
+    public function isbns(): array
+    {
+        $isbn = $this->isbn13();
+
+        return $isbn === null ? [] : [$isbn];
+    }
+
     /** The export's ISBN column may hold something that is not an ISBN at all. */
     public function rawIsbn(): string
     {
@@ -124,6 +131,11 @@ final class BookstatsRow
         return Text::splitAuthors($field);
     }
 
+    public function rawAuthors(): string
+    {
+        return $this->raw['Autor(en)'] ?? '';
+    }
+
     public function genre(): ?string
     {
         $genre = trim($this->raw['Genre'] ?? '');
@@ -138,6 +150,45 @@ final class BookstatsRow
     public function genreIsIdentifier(): bool
     {
         return self::looksLikeIdentifier(trim($this->raw['Genre'] ?? ''));
+    }
+
+    public function unreadableGenre(): ?string
+    {
+        return $this->genreIsIdentifier() ? $this->raw['Genre'] : null;
+    }
+
+    /** Bookstats keeps no series. */
+    public function series(): ?array
+    {
+        return null;
+    }
+
+    /** Everything on a Bookstats shelf stands on the shelf. */
+    public function isOwned(): bool
+    {
+        return true;
+    }
+
+    public function columns(): array
+    {
+        return [
+            'isbn13'           => $this->isbn13(),
+            'isbn10'           => $this->asin(),
+            'title'            => $this->title(),
+            'publisher'        => null,
+            'published_year'   => $this->publishedYear(),
+            'page_count'       => $this->pageCount(),
+            'binding'          => $this->binding(),
+            'price'            => $this->price(),
+            'acquisition_type' => $this->acquisitionType(),
+            'acquired_at'      => $this->acquiredAt(),
+            'reading_status'   => $this->readingStatus(),
+            'started_at'       => $this->startedAt(),
+            'finished_at'      => $this->finishedAt(),
+            'rating'           => $this->rating(),
+            'notes'            => $this->notes(),
+            'audio_minutes'    => $this->audioMinutes(),
+        ];
     }
 
     /**

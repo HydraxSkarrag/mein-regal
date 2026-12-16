@@ -33,19 +33,19 @@ in `public/js/`.
 | | | |
 |---|---|---|
 | **`app/Core/`** | Router, request, response, session, CSRF, CSP, translation, escaping, ISBN, text. Everything every route needs, once, in one place. | 32 files · 4,750 lines |
-| **`app/Controller/`** | Ten of them, one per area: shelf, book, scanning, tags, statistics, pages, sign-in, setup, data, cron. | 10 · 4,268 |
-| **`app/Repository/`** | Database access. No SQL lives anywhere else, apart from three files named under *The layers*, and `layers_test` keeps it that way. | 9 · 2,877 |
-| **`app/Lookup/`** | The outside world: DNB, MVB, Google Books, Open Library, the cover finder, and the chain that asks them in turn. | 15 · 2,704 |
+| **`app/Controller/`** | Ten of them, one per area: shelf, book, scanning, tags, statistics, pages, sign-in, setup, data, cron. | 10 · 4,271 |
+| **`app/Repository/`** | Database access. No SQL lives anywhere else, apart from three files named under *The layers*, and `layers_test` keeps it that way. | 9 · 2,880 |
+| **`app/Lookup/`** | The outside world: DNB, MVB, Google Books, Open Library, the cover finder, and the chain that asks them in turn. | 16 · 2,733 |
 | **`app/templates/`** | PHP templates by area. Loops and conditionals, nothing else. | 32 · 3,405 |
-| **`app/Import/` `app/Export/`** | The one-off move in from Bookstats, and the backups back out. | 5 · 987 |
+| **`app/Import/` `app/Export/`** | The move in from Bookstats or Reado, and the backups back out. `ImportFile` recognises the format; each has a class that translates it into an `ImportedBook`, and `Importer` knows only those. A third format is two classes and a line in `ImportFile`. | 13 · 2,140 |
 | **`app/Content/`** | Rules about content with no HTML attached: matching reviews, recognising classification notations, reading genres and labels from a file, the default pages. | 4 · 1,135 |
 | **`app/Http/`** | One file. `Application.php` builds everything and holds it. | 1 · 373 |
-| **`app/lang/`** | `de.php` is the source and `en.php` follows it. Not the other way round. | 2 · 1,236 |
+| **`app/lang/`** | `de.php` is the source and `en.php` follows it. Not the other way round. | 2 · 1,318 |
 | **`app/fonts/`** | IBM Plex Serif as TTF, the share picture's lettering: GD reads no woff2. Beside it the licence. | 2 fonts |
 | **`public/index.php`** | The only entry point: error display off, bootstrap, every address, `$app->run()`. | 204 |
 | **`public/css/` `public/js/`** | One stylesheet plus two themes, seven own scripts plus the decoder. | 11 · 4,505 |
-| **`tests/`** | 73 files, 1,800+ assertions, no PHPUnit. The same suite runs against SQLite, MySQL and MariaDB. | 73 · 10,252 |
-| **`bin/`** | Nine command-line scripts: set up, import, enrich, back up, check. | 9 · 2,118 |
+| **`tests/`** | 74 files, 1,900+ assertions, no PHPUnit. The same suite runs against SQLite, MySQL and MariaDB. | 74 · 10,508 |
+| **`bin/`** | Nine command-line scripts: set up, import, enrich, back up, check. | 9 · 2,165 |
 | **`schema.sql` `migrations/`** | Fourteen tables. A new installation takes the schema, an existing one the dated files — by hand in phpMyAdmin, because there is no shell. | |
 
 `public/covers/` and `public/assets/brand/` are deliberately absent from Git and
