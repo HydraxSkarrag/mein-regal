@@ -24,7 +24,7 @@ use RuntimeException;
  * the ranges the two share are identical. There is no case where the narrower
  * guess is the better one.
  */
-final class CsvReader
+final class CsvReader implements ImportSource
 {
     public function __construct(
         private readonly string $path,
@@ -41,6 +41,13 @@ final class CsvReader
         }
 
         return [];
+    }
+
+    public function books(): iterable
+    {
+        foreach ($this->rows() as $number => $row) {
+            yield $number => new BookstatsRow($row);
+        }
     }
 
     /**

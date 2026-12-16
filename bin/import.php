@@ -1,9 +1,10 @@
 <?php
 /**
- * Import a Bookstats CSV export.
+ * Import a Bookstats CSV export or a Reado data export (ZIP or JSON).
  *
  *   php bin/import.php --file=Bücher.csv                 dry run, writes nothing
  *   php bin/import.php --file=Bücher.csv --commit        actually import
+ *   php bin/import.php --file=reado.zip                  the same for Reado
  *   php bin/import.php --file=Bücher.csv --sqlite=/tmp/x.sqlite   local trial
  *
  * Always run it without --commit first and read the report.
@@ -19,8 +20,9 @@ require dirname(__DIR__) . '/app/bootstrap.php';
 
 use App\Core\Config;
 use App\Core\Database;
-use App\Import\CsvReader;
+use App\Import\ImportFile;
 use App\Import\Importer;
+use App\Import\UnreadableExport;
 use App\Repository\AuthorRepository;
 use App\Repository\BookRepository;
 use App\Repository\TagRepository;
@@ -28,7 +30,7 @@ use App\Repository\TagRepository;
 $options = getopt('', ['file:', 'commit', 'owner::', 'sqlite::', 'encoding::']);
 $file = $options['file'] ?? null;
 if (!is_string($file) || !is_file($file)) {
-    fwrite(STDERR, "Usage: php bin/import.php --file=<export.csv> [--commit] [--owner=1]\n");
+    fwrite(STDERR, "Usage: php bin/import.php --file=<export.csv|reado.zip> [--commit] [--owner=1]\n");
     exit(1);
 }
 
@@ -51,7 +53,12 @@ if (isset($options['sqlite']) && $options['sqlite'] !== false) {
     $pdo = Database::connect(Config::load());
 }
 
-$reader = new CsvReader($file, (string) ($options['encoding'] ?? 'Windows-1252'));
+try {
+    $source = ImportFile::open($file, (string) ($options['encoding'] ?? 'Windows-1252'));
+} catch (UnreadableExport $e) {
+    fwrite(STDERR, t('maintenance.import.unknown') . ' (' . $e->getMessage() . ")\n");
+    exit(1);
+}
 $importer = new Importer(
     $pdo,
     new BookRepository($pdo),
@@ -60,7 +67,7 @@ $importer = new Importer(
 );
 
 $started = microtime(true);
-$report = $importer->run($reader, $ownerId, $dryRun);
+$report = $importer->run($source, $ownerId, $dryRun);
 echo $report->asText($dryRun);
 printf("\nDauer: %.1f s\n", microtime(true) - $started);
 

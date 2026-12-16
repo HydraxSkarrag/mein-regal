@@ -14,6 +14,9 @@ use PDO;
  */
 final class BookRepository
 {
+    /** What a book is called while nobody knows its title. */
+    public const UNTITLED = '(untitled)';
+
     public const STATUS_READ      = 'read';
     public const STATUS_UNREAD    = 'unread';
     public const STATUS_ABANDONED = 'abandoned';

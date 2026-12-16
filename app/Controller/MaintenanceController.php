@@ -9,8 +9,9 @@ use App\Core\Response;
 use App\Core\RunLog;
 use App\Export\Exporter;
 use App\Http\Application;
-use App\Import\CsvReader;
+use App\Import\ImportFile;
 use App\Import\Importer;
+use App\Import\UnreadableExport;
 use Throwable;
 
 /**
@@ -49,7 +50,7 @@ final class MaintenanceController
         return $this->render();
     }
 
-    /** One-off: read a Bookstats export into an empty-ish shelf. */
+    /** Read a Bookstats or Reado export, into an empty shelf or a filled one. */
     public function import(Request $request): Response
     {
         $guard = $this->app->requireSignIn();
@@ -76,14 +77,16 @@ final class MaintenanceController
         ignore_user_abort(true);
 
         try {
-            $reader = new CsvReader($temporary, $request->post('encoding') === 'utf8' ? 'UTF-8' : 'Windows-1252');
+            $source = ImportFile::open($temporary, $request->post('encoding') === 'utf8' ? 'UTF-8' : 'Windows-1252');
             $importer = new Importer(
                 $this->app->pdo,
                 $this->app->books,
                 $this->app->authors,
                 $this->app->tags
             );
-            $report = $importer->run($reader, $this->app->ownerId, $dryRun);
+            $report = $importer->run($source, $this->app->ownerId, $dryRun);
+        } catch (UnreadableExport) {
+            return $this->render(t('maintenance.import.unknown'));
         } catch (Throwable $e) {
             error_log('[regal] web import failed: ' . $e->getMessage());
 

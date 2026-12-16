@@ -111,7 +111,7 @@ final class GoogleBooksLookup implements LookupSource
             publisher:     isset($info['publisher']) ? (trim((string) $info['publisher']) ?: null) : null,
             publishedYear: $this->year($info['publishedDate'] ?? null),
             pageCount:     $this->positiveInt($info['pageCount'] ?? null),
-            language:      $this->language($info['language'] ?? null),
+            language:      LanguageCode::toMarc($info['language'] ?? null),
             binding:       null,
             price:         null,
             tags:          $this->tags($info['categories'] ?? []),
@@ -178,25 +178,6 @@ final class GoogleBooksLookup implements LookupSource
         $number = is_numeric($value) ? (int) $value : 0;
 
         return $number > 0 ? $number : null;
-    }
-
-    /** Google reports two-letter codes; the rest of the app stores three. */
-    private function language(mixed $raw): ?string
-    {
-        if (!is_string($raw)) {
-            return null;
-        }
-        $code = strtolower(trim($raw));
-
-        return match ($code) {
-            'de' => 'ger',
-            'en' => 'eng',
-            'fr' => 'fre',
-            'es' => 'spa',
-            'it' => 'ita',
-            'nl' => 'dut',
-            default => preg_match('/^[a-z]{3}$/', $code) === 1 ? $code : null,
-        };
     }
 
     /** @return list<string> */
