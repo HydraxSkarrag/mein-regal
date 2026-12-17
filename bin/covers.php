@@ -291,7 +291,13 @@ function alternate(
         // and nothing to reopen where it was thrown out.
         $existing = $pdo->prepare('SELECT 1 FROM covers WHERE book_id = ? AND source = ?');
         $existing->execute([(int) $row['id'], $source]);
-        if ($existing->fetchColumn() === false) {
+        /* Nor behind a publisher's cover. An upright one is 599 pixels high
+           and so a little under the wanted width, which put 1,700 books on
+           Open Library's list whose picture would never have been shown: the
+           publisher's outranks it at any size. */
+        $shown = $covers->bestFor((int) $row['id'], true);
+        if ($existing->fetchColumn() === false
+            && !in_array($shown['source'] ?? '', [CoverRepository::SOURCE_OWN, CoverRepository::SOURCE_MVB, CoverRepository::SOURCE_VLBTIX], true)) {
             $work[] = $row;
         }
     }
