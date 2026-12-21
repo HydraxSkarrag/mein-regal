@@ -16,6 +16,9 @@
 declare(strict_types=1);
 
 use App\Controller\BookController;
+use Tests\Support\TestDatabase;
+
+require_once __DIR__ . '/support/TestDatabase.php';
 
 Assert::group('Where a tile press comes back to');
 
@@ -57,6 +60,37 @@ foreach ([
         !str_contains($backTo($forged), 'evil.example.org')
     );
 }
+
+Assert::group('A press on "als gelesen" dates the book');
+
+/* Without a date a book never appears under "Zuletzt gelesen", however
+ * recently it was finished. */
+$now = new DateTimeImmutable('2026-12-21 20:00:00');
+$finishedWith = static fn (array $book, string $status): array
+    => (new ReflectionMethod(BookController::class, 'finishedWith'))->invoke(null, $book, $status, $now);
+$standing = ['reading_status' => 'unread', 'finished_at' => null, 'created_at' => '2026-03-01 10:00:00'];
+
+Assert::same('a book finished today says so', $finishedWith($standing, 'read'), ['finished_at' => '2026-12-21']);
+Assert::same('one that was being read as well', $finishedWith(['reading_status' => 'reading'] + $standing, 'read'), ['finished_at' => '2026-12-21']);
+Assert::same('a date already there stays', $finishedWith(['finished_at' => '2024-05-01'] + $standing, 'read'), []);
+Assert::same('a book that is read already gets none', $finishedWith(['reading_status' => 'read'] + $standing, 'read'), []);
+
+// The button's other use: a scanning run put away under the wrong status.
+Assert::same('a book scanned an hour ago is being put right, not finished', $finishedWith(['created_at' => '2026-12-21 19:00:00'] + $standing, 'read'), []);
+Assert::same('and one from last night too', $finishedWith(['created_at' => '2026-12-20 22:00:00'] + $standing, 'read'), []);
+
+// The way back leaves nothing of a press by mistake, and nothing else.
+Assert::same('undone, today goes again', $finishedWith(['reading_status' => 'read', 'finished_at' => '2026-12-21'] + $standing, 'unread'), ['finished_at' => null]);
+Assert::same('an older date survives it', $finishedWith(['reading_status' => 'read', 'finished_at' => '2024-05-01'] + $standing, 'unread'), []);
+
+$pressed = TestDatabase::fresh();
+(new App\Repository\UserRepository($pressed))->create('p@example.org', 'ein-langes-passwort', 'P');
+$shelf = new App\Repository\BookRepository($pressed);
+$pressedId = $shelf->insert(1, ['title' => 'Ausgelesen', 'reading_status' => 'unread']);
+$shelf->update(1, $pressedId, ['reading_status' => 'read'] + $finishedWith($standing, 'read'));
+Assert::same('the date is stored', substr((string) $shelf->findById(1, $pressedId)['finished_at'], 0, 10), '2026-12-21');
+$shelf->update(1, $pressedId, ['reading_status' => 'unread', 'finished_at' => null]);
+Assert::same('and can be taken back', $shelf->findById(1, $pressedId)['finished_at'], null);
 
 Assert::group('The switch on a tile');
 

@@ -555,13 +555,53 @@ final class BookController
                 : Response::redirect($back);
         }
 
-        $this->app->books->update($this->app->ownerId, (int) $book['id'], ['reading_status' => $status]);
+        $this->app->books->update(
+            $this->app->ownerId,
+            (int) $book['id'],
+            ['reading_status' => $status] + self::finishedWith($book, $status, new \DateTimeImmutable())
+        );
 
         if ($request->wantsJson()) {
             return Response::json(['status' => $status]);
         }
 
         return Response::redirect($back);
+    }
+
+    /**
+     * What a tile press says about the day the book was finished.
+     *
+     * Pressing "als gelesen" on a book that has been standing there unread is
+     * what somebody does when they close it, so today goes in as the date -
+     * without one the book never shows up under "Zuletzt gelesen". A date that
+     * is already there is the better answer and stays.
+     *
+     * A book entered within the last day is the other use of the button: a
+     * scanning run put away under the wrong status. Those were read years ago
+     * as likely as not, and a whole pile dated today would be a year in the
+     * statistics that never happened. They get the status alone.
+     *
+     * The way back takes only today's date with it, so a press by mistake
+     * leaves nothing behind and an older date survives.
+     *
+     * @param  array<string,mixed> $book
+     * @return array{finished_at?: ?string}
+     */
+    private static function finishedWith(array $book, string $status, \DateTimeImmutable $now): array
+    {
+        $today = $now->format('Y-m-d');
+        $finished = substr((string) ($book['finished_at'] ?? ''), 0, 10);
+
+        if ($status !== 'read') {
+            return $finished === $today ? ['finished_at' => null] : [];
+        }
+
+        $entered = strtotime((string) ($book['created_at'] ?? ''));
+        $justEntered = $entered !== false && $entered > $now->getTimestamp() - 86400;
+
+        return $finished === '' && !$justEntered && ($book['reading_status'] ?? '') !== 'read'
+            ? ['finished_at' => $today]
+            : [];
     }
 
     /**
