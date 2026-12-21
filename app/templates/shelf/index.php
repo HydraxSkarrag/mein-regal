@@ -21,9 +21,9 @@ declare(strict_types=1);
   <label class="visually-hidden" for="q"><?= e(t('shelf.search')) ?></label>
   <input id="q" type="text" name="q" value="<?= e($filters['search'] ?? '') ?>"
          placeholder="<?= e(t('shelf.search')) ?>" autocomplete="off">
-  <?php foreach (['status', 'tag', 'sort'] as $keep): ?>
-    <?php if (($filters[$keep] ?? '') !== ''): ?>
-  <input type="hidden" name="<?= e($keep) ?>" value="<?= e($filters[$keep]) ?>">
+  <?php foreach (['status' => $filters['status'] ?? '', 'tag' => $filters['tag'] ?? '', 'sort' => $chosenSort] as $keep => $value): ?>
+    <?php if ($value !== ''): ?>
+  <input type="hidden" name="<?= e($keep) ?>" value="<?= e($value) ?>">
     <?php endif; ?>
   <?php endforeach; ?>
 </form>

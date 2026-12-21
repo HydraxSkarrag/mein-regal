@@ -68,6 +68,14 @@ return [
         // 'https://regal.example.org/book/drachenzwielicht-9783442245109',
     ],
 
+    // The order the shelf opens in, until a visitor picks another one:
+    //   'recent'    recently added (also when this is empty)
+    //   'read'      recently read, books without a reading date at the end
+    //   'acquired'  the date a book was acquired
+    //   'title', 'year', 'rating', 'series'
+    // With 'read' the unread books and the ones being read still open with
+    // the most recently added, because neither has a date to go by.
+    'default_sort' => 'recent',
 
     // The statistics page at /stats, visible to anyone. Set to false to keep
     // the figures to yourself; the owner's dashboard under /admin is

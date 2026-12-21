@@ -195,6 +195,14 @@ if (isset($config)) {
         line('Address', true, $url);
     }
 
+    /* A sort that does not exist. The shelf opens with the newest books
+       instead, so the setting simply seems to do nothing. */
+    $sort = $config->str('default_sort', 'recent');
+    if (!in_array($sort, App\Repository\BookRepository::sorts(), true)) {
+        line('Default sort', false, 'there is no sort called ' . $sort);
+        echo '                         One of: ' . implode(', ', App\Repository\BookRepository::sorts()) . "\n";
+    }
+
     /* The nightly job's key. Empty, /cron answers 503 and the backup, the
        covers and the token cleanup simply never happen - in a log nobody
        reads, on a schedule nobody watches. */

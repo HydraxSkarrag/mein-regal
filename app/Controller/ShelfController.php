@@ -35,9 +35,10 @@ final class ShelfController
 
     public function index(Request $request): Response
     {
+        $status = $this->oneOf($request->query('status'), ['read', 'unread', 'abandoned', 'reading']);
         $filters = [
             'search'   => $request->query('q'),
-            'status'   => $this->oneOf($request->query('status'), ['read', 'unread', 'abandoned', 'reading']),
+            'status'   => $status,
             'tag'      => $request->query('tag'),
             'series'   => $request->query('series'),
             'author'   => $request->query('author'),
@@ -57,11 +58,39 @@ final class ShelfController
             'cover'    => $this->oneOf($request->query('cover'), ['yes', 'no']),
             'isbn'     => $this->oneOf($request->query('isbn'), ['yes', 'no']),
             'missing'  => $this->oneOf($request->query('missing'), ['genre', 'author', 'rating']),
-            'sort'     => $this->oneOf($request->query('sort'), BookRepository::sorts(), 'recent'),
+            'sort'     => $this->oneOf(
+                $request->query('sort'),
+                BookRepository::sorts(),
+                self::defaultSort($this->app->config->str('default_sort'), $status)
+            ),
             'dir'      => $this->oneOf($request->query('dir'), ['asc', 'desc']),
         ];
 
         return $this->renderShelf($request, $filters, $this->heading($filters), $this->current($filters));
+    }
+
+    /**
+     * The order the shelf opens in, when the address does not name one.
+     *
+     * One reader wants the newest arrivals first, another what was read last;
+     * config.php says which under 'default_sort'. A name that is not a sort
+     * falls back to the newest first, as an absent one does - a typo there
+     * must not cost anybody the front page, and bin/check.php reports it.
+     *
+     * "Last read" has nothing to say about books that have not been finished:
+     * the unread pile carries no such date at all and would come out as the
+     * alphabet under a heading about reading. Those two selections open with
+     * the newest first. Only the default gives way - somebody who picks the
+     * sort there gets it.
+     */
+    private static function defaultSort(string $configured, string $status): string
+    {
+        if (!in_array($configured, BookRepository::sorts(), true)
+            || ($configured === 'read' && in_array($status, ['unread', 'reading'], true))) {
+            return 'recent';
+        }
+
+        return $configured;
     }
 
     /**
@@ -328,7 +357,12 @@ final class ShelfController
             'coverCounts'   => $this->app->books->countByCover($this->app->ownerId),
             'isbnCounts'    => $this->app->books->countByIsbn($this->app->ownerId),
             'filters'       => $filters,
-            'hasFilters'    => array_diff_key(array_filter($filters), ['sort' => 1, 'dir' => 1]) !== [],
+            /* The sort the address names, which the search form hands on.
+               Not the one in effect: writing the default into the address
+               would pin it, and the next click on "Ungelesen" would carry an
+               order nobody chose. */
+            'chosenSort'    => $this->oneOf($request->query('sort'), BookRepository::sorts()),
+            'hasFilters'   => array_diff_key(array_filter($filters), ['sort' => 1, 'dir' => 1]) !== [],
             'urlFor'        => $urlFor,
             'pageUrl'       => $pageUrl,
             'page'          => $page,

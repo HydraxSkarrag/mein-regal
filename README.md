@@ -118,10 +118,11 @@ belongs next to `app/`, never inside `public/`, and never in the repository.
 Leaving `blog_url` and `blog_name` empty is fine — the link to a blog then simply
 does not appear. A shelf does not have to belong to one.
 
-Four settings decide what the installation is rather than how it looks:
+Five settings decide what the installation is rather than how it looks:
 
 | Setting | Default | What it does |
 |---|---|---|
+| `default_sort` | `recent` | the order the shelf opens in: `recent`, `read`, `acquired`, `title`, `year`, `rating` or `series`. Visitors can still pick another |
 | `public_stats` | `true` | statistics for visitors; `false` puts them behind the login and drops them from the sitemap |
 | `language_switcher` | `true` | the choice of German or English; `false` serves `locale` and nothing else |
 | `review_blog_url` | empty | the WordPress blog `bin/reviews.php` matches against. Empty means nothing is ever contacted |
