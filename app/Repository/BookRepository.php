@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace App\Repository;
 
 use App\Core\Dialect;
+use App\Core\Isbn;
 use App\Core\Text;
 use PDO;
 
@@ -99,9 +100,13 @@ final class BookRepository
         if (array_key_exists('title', $data) || array_key_exists('isbn13', $data)) {
             $current = $this->findById($ownerId, $bookId);
             if ($current !== null) {
+                /* Whether the field was given, not whether it holds something:
+                   taking an ISBN away is given as null, and with ?? that read
+                   as "not mentioned" and left the number in the address until
+                   the next save. */
                 $slug = $this->uniqueSlug(
                     (string) ($data['title'] ?? $current['title'] ?? ''),
-                    self::asIsbn($data['isbn13'] ?? $current['isbn13'] ?? null),
+                    self::asIsbn(array_key_exists('isbn13', $data) ? $data['isbn13'] : ($current['isbn13'] ?? null)),
                     $bookId
                 );
                 if ($slug !== ($current['slug'] ?? null)) {
@@ -451,6 +456,45 @@ final class BookRepository
         return $statement->fetchAll();
     }
 
+    /** More words than this narrow nothing down and only make the query longer. */
+    private const MAX_WORDS = 10;
+
+    /**
+     * What was typed into the search field, as the things to look for.
+     *
+     * An ISBN is one thing however it is written. The book page prints it
+     * with hyphens and the shelf stores it without, so copying it from one
+     * into the other found nothing; with blanks it would now fall into five
+     * words. The ten-digit form is turned into the thirteen that are stored.
+     *
+     * @return list<array{0: string, 1: string}> a word, and how the ISBN column would hold it
+     */
+    private static function searchWords(string $typed): array
+    {
+        $typed = trim($typed);
+        if ($typed === '') {
+            return [];
+        }
+        if (preg_match('/^[0-9][0-9\s-]{8,}[0-9Xx]$/', $typed) === 1) {
+            $isbn = Isbn::normalize($typed) ?? (string) preg_replace('/[^0-9]/', '', $typed);
+
+            return [[$isbn, $isbn]];
+        }
+
+        $words = [];
+        foreach (preg_split('/\s+/u', $typed) ?: [$typed] as $word) {
+            // "Funke, Cornelia" is a name and a comma, not a word ending in one.
+            $word = rtrim($word, ',;');
+            if ($word === '') {
+                continue;
+            }
+            // The first part of an ISBN, hyphens and all, is one still.
+            $words[] = [$word, preg_match('/^97[89]-[0-9-]*$/', $word) === 1 ? str_replace('-', '', $word) : $word];
+        }
+
+        return $words === [] ? [[$typed, $typed]] : array_slice($words, 0, self::MAX_WORDS);
+    }
+
     /**
      * @param array<string,mixed> $filters
      * @return array{0: array{sql: string, join: string}, 1: list<mixed>}
@@ -461,14 +505,18 @@ final class BookRepository
         $parameters = [$ownerId];
         $join = '';
 
-        if (($filters['search'] ?? '') !== '') {
-            $term = '%' . Dialect::escapeLike((string) $filters['search']) . '%';
-            // The ISBN is matched without separators, the way it is stored.
+        /* Every word has to be found, each of them anywhere. The words used
+           to be one piece of text, so "Rowling Harry Potter" looked for a
+           title or a name with exactly that in it and there is none - the
+           author stands in one place and the title in another. */
+        foreach (self::searchWords((string) ($filters['search'] ?? '')) as [$word, $isbn]) {
             $escape = " ESCAPE '" . Dialect::LIKE_ESCAPE . "'";
             $conditions[] = "(b.title LIKE ?{$escape} OR b.subtitle LIKE ?{$escape} OR b.isbn13 LIKE ?{$escape}"
                 . ' OR EXISTS (SELECT 1 FROM book_authors ba2 JOIN authors a2 ON a2.id = ba2.author_id'
-                . "            WHERE ba2.book_id = b.id AND a2.name LIKE ?{$escape}))";
-            array_push($parameters, $term, $term, $term, $term);
+                . "            WHERE ba2.book_id = b.id AND a2.name LIKE ?{$escape})"
+                . " OR EXISTS (SELECT 1 FROM series s2 WHERE s2.id = b.series_id AND s2.name LIKE ?{$escape}))";
+            $like = '%' . Dialect::escapeLike($word) . '%';
+            array_push($parameters, $like, $like, '%' . Dialect::escapeLike($isbn) . '%', $like, $like);
         }
         if (($filters['status'] ?? '') !== '') {
             $conditions[] = 'b.reading_status = ?';

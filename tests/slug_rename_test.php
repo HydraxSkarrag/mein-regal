@@ -124,3 +124,15 @@ Assert::true(
 $repository = (string) file_get_contents(PROJECT_ROOT . '/app/Repository/BookRepository.php');
 $allowed = substr($repository, strpos($repository, '$allowed = ['), 400);
 Assert::true('nothing may set the address directly', !str_contains($allowed, "'slug'"));
+
+Assert::group('Taking the ISBN away takes it out of the address');
+
+/* Removing it is given as null, and null used to read as "not mentioned": the
+ * number stayed in the address until the save after this one. */
+$numbered = $books->insert(1, ['title' => 'Falsche Nummer', 'isbn13' => '9783551354013']);
+$books->update(1, $numbered, ['title' => 'Falsche Nummer', 'isbn13' => null, 'isbn10' => null]);
+Assert::same('at once', $books->findById(1, $numbered)['slug'], 'falsche-nummer');
+
+$unmentioned = $books->insert(1, ['title' => 'Alter Name', 'isbn13' => '9783791504650']);
+$books->update(1, $unmentioned, ['title' => 'Neuer Name']);
+Assert::same('and a save that does not mention it keeps it', $books->findById(1, $unmentioned)['slug'], 'neuer-name-9783791504650');

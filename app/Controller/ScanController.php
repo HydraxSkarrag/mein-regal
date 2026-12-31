@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace App\Controller;
 
 use App\Core\CoverStorage;
+use App\Core\ErrorLog;
 use App\Core\Input;
 use App\Core\Isbn;
 use App\Core\Request;
@@ -272,7 +273,7 @@ final class ScanController
             if ($this->app->pdo->inTransaction()) {
                 $this->app->pdo->rollBack();
             }
-            error_log('[regal] store failed: ' . $e->getMessage());
+            ErrorLog::record($e, 'saving a scanned book');
 
             return Response::json(['error' => t('error.500.title')], 500);
         }
@@ -358,7 +359,7 @@ final class ScanController
                 (string) ($book['isbn13'] ?? $book['slug']) . '-own'
             );
         } catch (Throwable $e) {
-            error_log('[regal] cover upload failed: ' . $e->getMessage());
+            ErrorLog::record($e, 'storing a cover photograph');
 
             return Response::json(['error' => 'bad_image'], 422);
         }

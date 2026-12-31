@@ -2,7 +2,9 @@
  *
  * The plain comma-separated field is the source of truth and keeps working
  * with JavaScript switched off; this only enhances it. Everything typed still
- * ends up in that same input, so the server needs no second code path.
+ * ends up in that same input, so the server needs no second code path. A
+ * name with a comma of its own stands in it in quotation marks - the notation
+ * of App\Content\TagField, which has to stay the same on both sides.
  *
  * The point is not convenience. With 382 genres already in the shelf, typing
  * one by hand quietly makes it 383 the first time a finger slips, and nobody
@@ -74,9 +76,31 @@
 
   // ------------------------------------------------------------ state
 
+  /* notation:start - tests/tag_field_test.php runs these two against the
+     PHP ones. */
+  function split(value) {
+    var names = [];
+    var one = /\s*(?:"((?:[^"]|"")*)"\s*|([^,]*))(?:,|$)/g;
+    var match;
+    while ((match = one.exec(value)) !== null) {
+      names.push((match[2] !== undefined ? match[2] : match[1].replace(/""/g, '"')).trim());
+      if (one.lastIndex >= value.length) { break; }
+    }
+    return names.filter(function (name) { return name !== ''; });
+  }
+
+  function join(names) {
+    return names.map(function (name) {
+      return name.indexOf(',') !== -1 || name.charAt(0) === '"'
+        ? '"' + name.replace(/"/g, '""') + '"'
+        : name;
+    }).join(', ');
+  }
+  /* notation:end */
+
   function parse(value) {
     var seen = {};
-    return value.split(',').map(function (s) { return s.trim(); })
+    return split(value)
       .filter(function (s) {
         if (s === '') { return false; }
         var f = fold(s);
@@ -97,20 +121,22 @@
   var newGenres = [];
 
   function sync() {
-    input.value = chosen.join(', ');
+    input.value = join(chosen);
     // Kept in step with the chips: a name taken off again must not go on
     // being reported as a genre to create.
     var still = newGenres.filter(function (name) {
       return chosen.some(function (c) { return fold(c) === fold(name); });
     });
     newGenres = still;
-    if (genreInput) { genreInput.value = still.join(', '); }
+    if (genreInput) { genreInput.value = join(still); }
   }
 
   // ------------------------------------------------------------- view
 
   input.type = 'hidden';
   var genreInput = document.getElementById('new-genres');
+  // Filled when a save was turned down and the form came back as it was sent.
+  if (genreInput) { newGenres = parse(genreInput.value); }
 
   var box = document.createElement('div');
   box.className = 'tagbox';
@@ -224,7 +250,7 @@
           '<span class="n">' + esc(option.text) + '</span>';
         li.addEventListener('mousedown', function (event) {
           event.preventDefault();
-          add(query, option.kind);
+          addTyped(query, option.kind);
         });
         list.appendChild(li);
       });
@@ -271,6 +297,14 @@
     renderList();
   }
 
+  /* What was typed or pasted, which can be several at once - unless it is a
+     name the shelf knows, comma and all. */
+  function addTyped(value, kind) {
+    var f = fold(value);
+    if (byFold[f] || removedByFold[f]) { add(value, kind); return; }
+    split(value).forEach(function (name) { add(name, kind); });
+  }
+
   entry.addEventListener('input', renderList);
   entry.addEventListener('focus', renderList);
   entry.addEventListener('blur', function () {
@@ -283,7 +317,7 @@
     if (event.key === 'Enter' || event.key === ',') {
       event.preventDefault();
       if (active >= 0 && items[active]) { items[active].dispatchEvent(new MouseEvent('mousedown')); }
-      else { add(entry.value); }
+      else { addTyped(entry.value); }
       return;
     }
     if (event.key === 'Backspace' && entry.value === '' && chosen.length > 0) {
@@ -310,7 +344,7 @@
   var form = input.closest('form');
   if (form) {
     form.addEventListener('submit', function () {
-      if (entry.value.trim() !== '') { add(entry.value); }
+      if (entry.value.trim() !== '') { addTyped(entry.value); }
       sync();
     });
   }

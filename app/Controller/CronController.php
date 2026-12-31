@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace App\Controller;
 
 use App\Core\Auth;
+use App\Core\ErrorLog;
 use App\Core\Request;
 use App\Core\Response;
 use App\Core\RunLog;
@@ -142,7 +143,12 @@ final class CronController
            before this one to compare with. */
         RunLog::record($lines);
 
-        return Response::text(implode("\n", $lines) . "\n")->noIndex();
+        /* A night that failed says so in the status as well. Whatever calls
+           this address reads the number before it reads the words, and a 200
+           over "backup: FAILED" is a failure nobody is told about. */
+        $failed = array_filter($lines, static fn (string $line): bool => str_contains($line, 'FAILED')) !== [];
+
+        return Response::text(implode("\n", $lines) . "\n", $failed ? 500 : 200)->noIndex();
     }
 
     private function copy(Request $request): string
@@ -157,13 +163,14 @@ final class CronController
             );
 
             return sprintf(
-                'backup: %d files, %.1f MB, %d old ones removed',
+                'backup: %d files, %.1f MB, %d old ones removed%s',
                 count($result['files']),
                 $result['bytes'] / 1024 / 1024,
-                $result['removed']
+                $result['removed'],
+                class_exists(\ZipArchive::class) ? '' : ' (without the covers: PHP has no zip extension here)'
             );
         } catch (Throwable $e) {
-            error_log('[regal] cron backup failed: ' . $e->getMessage());
+            ErrorLog::record($e, 'making the nightly backup');
 
             return 'backup: FAILED - ' . $e->getMessage();
         }
@@ -191,7 +198,7 @@ final class CronController
                 $stats['stopped_early'] ? ' (budget reached, rest waits for tomorrow)' : ''
             );
         } catch (Throwable $e) {
-            error_log('[regal] cron enrich failed: ' . $e->getMessage());
+            ErrorLog::record($e, 'running the nightly lookups');
 
             return 'enrich: FAILED - ' . $e->getMessage();
         }

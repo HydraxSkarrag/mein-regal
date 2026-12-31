@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace App\Controller;
 
 use App\Core\BackupFiles;
+use App\Core\ErrorLog;
 use App\Core\Request;
 use App\Core\Response;
 use App\Core\RunLog;
@@ -88,7 +89,7 @@ final class MaintenanceController
         } catch (UnreadableExport) {
             return $this->render(t('maintenance.import.unknown'));
         } catch (Throwable $e) {
-            error_log('[regal] web import failed: ' . $e->getMessage());
+            ErrorLog::record($e, 'reading in an export');
 
             return $this->render(t('error.500.title'));
         }

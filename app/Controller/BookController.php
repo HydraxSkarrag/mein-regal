@@ -3,7 +3,9 @@ declare(strict_types=1);
 
 namespace App\Controller;
 
+use App\Content\TagField;
 use App\Core\CoverStorage;
+use App\Core\ErrorLog;
 use App\Core\Formatter;
 use App\Core\Input;
 use App\Core\Isbn;
@@ -85,7 +87,13 @@ final class BookController
         $title = $request->isPost() ? trim($request->post('title')) : '';
         $author = $request->isPost() ? trim($request->post('author')) : '';
 
-        if ($request->isPost() && $request->post('action') === 'search') {
+        if ($request->isPost() && !$this->app->csrf->isValid($request->allPost())) {
+            /* Asked here, once, for both buttons and for a picked record. The
+               form always sent its token and nothing ever looked at it. What
+               was typed stays in the fields, so sending it again is one
+               press. */
+            $error = t('error.csrf');
+        } elseif ($request->isPost() && $request->post('action') === 'search') {
             /* Ask the catalogue; create nothing. What comes back is a
                shortlist to choose from - see App\Lookup\TitleSearch for why
                the German National Library and nobody else. */
@@ -265,12 +273,12 @@ final class BookController
             $tooBig = $request->allPost() === []
                 && ($_SERVER['CONTENT_LENGTH'] ?? 0) > 0;
 
-            return $this->render($book, $tooBig ? t('edit.cover.toolarge') : t('error.csrf'));
+            return $this->render($book, $tooBig ? t('edit.cover.toolarge') : t('error.csrf'), $request);
         }
 
         $title = trim($request->post('title'));
         if ($title === '') {
-            return $this->render($book, t('edit.title.required'));
+            return $this->render($book, t('edit.title.required'), $request);
         }
 
         $bookId = (int) $book['id'];
@@ -291,13 +299,13 @@ final class BookController
                     ? t('edit.isbn.notabook')
                     : t('edit.isbn.invalid');
 
-                return $this->render($book, $message);
+                return $this->render($book, $message, $request);
             }
             // Two books claiming the same ISBN makes the duplicate check
             // during scanning point at whichever the database returns first.
             $existing = $this->app->books->findByIsbn($this->app->ownerId, $isbn13);
             if ($existing !== null && (int) $existing['id'] !== $bookId) {
-                return $this->render($book, t('edit.isbn.taken', ['title' => $existing['title']]));
+                return $this->render($book, t('edit.isbn.taken', ['title' => $existing['title']]), $request);
             }
         }
 
@@ -375,9 +383,9 @@ final class BookController
             if ($this->app->pdo->inTransaction()) {
                 $this->app->pdo->rollBack();
             }
-            error_log('[regal] edit failed: ' . $e->getMessage());
+            ErrorLog::record($e, 'saving an edited book');
 
-            return $this->render($book, t('error.500.title'));
+            return $this->render($book, t('error.500.title'), $request);
         }
 
         /* A cover uploaded alongside the edit. Handled after the commit so a
@@ -387,10 +395,18 @@ final class BookController
            Skipping quietly on an error code is how a three-megabyte photo
            came to vanish without a word: PHP rejects it before any of this
            runs, and the page then reported a successful save. */
-        $upload = $request->file('cover');
-        $uploadError = $upload === null
-            ? UPLOAD_ERR_NO_FILE
-            : (int) ($upload['error'] ?? UPLOAD_ERR_NO_FILE);
+        $upload = null;
+        $uploadError = UPLOAD_ERR_NO_FILE;
+        // Two ways to hand over one picture: the camera, or one already taken.
+        foreach (['cover_photo', 'cover'] as $field) {
+            $given = $request->file($field);
+            $givenError = (int) ($given['error'] ?? UPLOAD_ERR_NO_FILE);
+            if ($given !== null && $givenError !== UPLOAD_ERR_NO_FILE) {
+                $upload = $given;
+                $uploadError = $givenError;
+                break;
+            }
+        }
 
         if ($uploadError === UPLOAD_ERR_OK) {
             $this->storeCover($bookId, $upload, (string) ($book['isbn13'] ?? $book['slug']));
@@ -451,7 +467,7 @@ final class BookController
             if ($this->app->pdo->inTransaction()) {
                 $this->app->pdo->rollBack();
             }
-            error_log('[regal] delete failed: ' . $e->getMessage());
+            ErrorLog::record($e, 'deleting a book');
 
             return $this->render($book, t('error.500.title'));
         }
@@ -792,7 +808,7 @@ final class BookController
                 $stored['height']
             );
         } catch (Throwable $e) {
-            error_log('[regal] cover upload during edit failed: ' . $e->getMessage());
+            ErrorLog::record($e, 'storing a cover chosen in the edit form');
             $this->app->session->flash(
                 $e->getMessage() === 'too_large'
                     ? t('edit.cover.toolarge')
@@ -802,12 +818,22 @@ final class BookController
         }
     }
 
-    private function render(array $book, string $error = ''): Response
+    /**
+     * The form, as the book is - or, after a save that was turned down, as it
+     * was sent.
+     *
+     * A mistyped ISBN used to bring back the stored book, and with it the
+     * notes as they were before the last half hour. The message said what was
+     * wrong with one field and the page had quietly undone all the others.
+     *
+     * @param ?Request $sent the rejected submission, whose fields win
+     */
+    private function render(array $book, string $error = '', ?Request $sent = null): Response
     {
         $bookId = (int) $book['id'];
+        $title = (string) $book['title'];
 
         $contributors = $this->app->authors->contributorsOf($this->app->ownerId, [$bookId])[$bookId] ?? [];
-
 
         /* The name rather than the id, because that is what the field shows
            and what the form posts back. A book whose series was deleted while
@@ -817,19 +843,41 @@ final class BookController
             : null;
         $book['series_name'] = $series['name'] ?? '';
 
-        $body = $this->app->view->render('shelf.edit', [
-            'book'         => $book,
-            'contributors' => $contributors,
-            'knownSeries'  => $this->app->series->listForOwner($this->app->ownerId),
+        $fields = [
             /* Trailing ",0" is what the column stores and not what anybody
                types: 4.5 keeps its half, 12 does not become "12,0". A
                Sammelband comes back as "5-6", which is what was typed and
                what volumeSpan reads again. */
-            'seriesIndex'  => Formatter::volume(
-                $book['series_index'],
-                $book['series_index_end'] ?? null
-            ),
-            'tagList'      => implode(', ', array_column($this->app->tags->forBook($this->app->ownerId, $bookId), 'name')),
+            'seriesIndex'   => Formatter::volume($book['series_index'], $book['series_index_end'] ?? null),
+            'tagList'       => TagField::format(array_column($this->app->tags->forBook($this->app->ownerId, $bookId), 'name')),
+            'newGenres'     => '',
+            'isbnFormatted' => $book['isbn13'] !== null ? Isbn::format((string) $book['isbn13']) : '',
+        ];
+        // Nothing arrived at all when an upload was larger than PHP accepts;
+        // then the stored book is the best there is.
+        if ($sent !== null && $sent->allPost() !== []) {
+            foreach (self::TYPED as $column) {
+                $book[$column] = $sent->post($column);
+            }
+            $book['language'] = $book['language'] ?: null;
+            $book['rating'] = Input::rating($sent->post('rating'));
+            $book['series_name'] = $sent->post('series');
+            $contributors = self::typedContributors($sent);
+            $fields = [
+                'seriesIndex'   => $sent->post('series_index'),
+                'tagList'       => $sent->post('tags'),
+                'newGenres'     => $sent->post('new_genres'),
+                /* Beside the book rather than in it: whether the page offers
+                   to look for a cover depends on the ISBN that is stored. */
+                'isbnFormatted' => $sent->post('isbn13'),
+            ];
+        }
+
+        $body = $this->app->view->render('shelf.edit', [
+            'book'         => $book,
+            'contributors' => $contributors,
+            'knownSeries'  => $this->app->series->listForOwner($this->app->ownerId),
+            ...$fields,
             'knownTags'    => $this->app->tags->allForOwner($this->app->ownerId),
             'removedTags'  => array_map(
                 static fn (array $tag): array => ['name' => $tag['name'], 'into' => $tag['into']],
@@ -843,17 +891,45 @@ final class BookController
             'roles'        => self::ROLES,
             'error'        => $error,
             'csrfField'    => $this->app->csrf->field(),
-            'isbnFormatted'=> $book['isbn13'] !== null ? Isbn::format((string) $book['isbn13']) : '',
             'view'         => $this->app->view,
         ]);
 
         return Response::html($this->app->view->render('layout.base', [
             'content' => $body,
-            'title'   => t('book.edit') . ' – ' . $book['title'],
+            'title'   => t('book.edit') . ' – ' . $title,
             'current' => 'shelf',
             'noIndex' => true,
             'scripts' => ['/js/tags.js', '/js/series.js', '/js/edit.js'],
         ]), $error === '' ? 200 : 422)->noIndex();
+    }
+
+    /** The columns the form shows as they are, and can show again as sent. */
+    private const TYPED = [
+        'title', 'subtitle', 'publisher', 'published_year', 'page_count',
+        'language', 'binding', 'price', 'acquisition_type', 'acquired_at',
+        'reading_status', 'started_at', 'finished_at', 'notes', 'review_url',
+    ];
+
+    /**
+     * The rows as they were typed, nothing tidied: this is what goes back
+     * into the form, not what goes onto the shelf.
+     *
+     * @return list<array{name: string, role: string}>
+     */
+    private static function typedContributors(Request $sent): array
+    {
+        $post = $sent->allPost();
+        $names = is_array($post['author_name'] ?? null) ? $post['author_name'] : [];
+        $roles = is_array($post['author_role'] ?? null) ? $post['author_role'] : [];
+
+        $rows = [];
+        foreach (array_slice($names, 0, 20, true) as $index => $name) {
+            if (is_string($name) && trim($name) !== '') {
+                $rows[] = ['name' => $name, 'role' => is_string($roles[$index] ?? null) ? $roles[$index] : 'author'];
+            }
+        }
+
+        return $rows;
     }
 
     /**
@@ -894,11 +970,8 @@ final class BookController
     private function parseTags(string $raw): array
     {
         $tags = [];
-        foreach (explode(',', $raw) as $piece) {
-            $name = trim($piece);
-            if ($name !== '') {
-                $tags[] = mb_substr($name, 0, 190);
-            }
+        foreach (TagField::parse($raw) as $name) {
+            $tags[] = mb_substr($name, 0, 190);
             if (count($tags) >= 12) {
                 break;
             }

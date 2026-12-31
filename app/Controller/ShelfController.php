@@ -29,6 +29,9 @@ final class ShelfController
 
     private const PER_PAGE = 60;
 
+    /** Further than any shelf goes, and small enough to calculate with. */
+    private const LAST_PAGE = 100000;
+
     public function __construct(private readonly Application $app)
     {
     }
@@ -283,7 +286,9 @@ final class ShelfController
     /** @param array<string,string> $filters */
     private function renderShelf(Request $request, array $filters, string $heading, string $current): Response
     {
-        $page = max(1, $request->queryInt('page', 1));
+        // Capped, because sixty times a number of nineteen digits is no longer a
+        // whole one, and an address somebody made up answered with a 500.
+        $page = max(1, min(self::LAST_PAGE, $request->queryInt('page', 1)));
         $offset = ($page - 1) * self::PER_PAGE;
 
         $result = $this->app->books->search($this->app->ownerId, $filters, self::PER_PAGE, $offset);

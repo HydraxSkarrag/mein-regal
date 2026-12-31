@@ -664,6 +664,12 @@ h3 { font-size: 1.05rem; margin: 1.5rem 0 8px; }
   border-color: var(--accent);
   color: var(--accent);
 }
+/* "Take a photo" only where the finger is the pointer: a computer ignores
+   the request for the camera and would show two identical file dialogs. */
+.field--camera { display: none; }
+@media (hover: none) and (pointer: coarse) {
+  .field--camera { display: block; }
+}
 .field input:focus, .field select:focus, .field textarea:focus {
   outline: none;
   border-color: var(--accent);

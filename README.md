@@ -233,6 +233,9 @@ whole of it - message, file, line and underlying cause - to `boot-error.log`
 beside `config.php`, above the document root. Fetch that with the same FTP
 client that put `config.php` there.
 
+The same file takes what went wrong while the site kept running: a book that
+could not be saved, an import that broke off, a nightly backup that failed.
+
 It writes its own file because `error_log()` cannot be relied on: on some
 hosts, all-inkl among them, PHP logs nowhere at all until `error_log` is
 given a path in `.user.ini`. There is a commented line there for it.
@@ -297,7 +300,9 @@ with two entries the order is whatever you scheduled.
 The backup lands in `storage/backup/` on the same server, which is no help when
 the server is the problem. **Admin → Data → Backups on the server** lists every
 copy and hands it out behind the sign-in; download one now and then and keep it
-elsewhere. The database dump and the cover archive are the two things no export
+elsewhere. A copy that could not be written completely is reported as `FAILED`,
+with status 500, and the older ones are kept until a whole one has replaced
+them. The database dump and the cover archive are the two things no export
 contains.
 
 Expired sign-in tokens are cleared out at the end of whichever job ran. It takes

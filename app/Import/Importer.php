@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace App\Import;
 
+use App\Core\ErrorLog;
 use App\Core\Formatter;
 use App\Core\Text;
 use App\Lookup\Binding;
@@ -202,6 +203,7 @@ final class Importer
             if (!$dryRun && $this->pdo->inTransaction()) {
                 $this->pdo->rollBack();
             }
+            ErrorLog::record($e, 'reading in an export');
             $report->errors[] = $e->getMessage();
         }
 

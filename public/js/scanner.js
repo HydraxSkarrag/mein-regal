@@ -367,6 +367,21 @@
     return String(template).replace('{' + name + '}', String(value));
   }
 
+  /* The page has outlived its session.
+   *
+   * 400 is a token that no longer fits, 401 is being signed out; both come
+   * from a phone put down between two shelves and picked up again. Nothing is
+   * wrong with the shelf and pressing again cannot help, so it is not the
+   * same sentence as a fault - it says what does help, and offers it. */
+  function isStale(reply) {
+    if (reply.status !== 400 && reply.status !== 401) { return false; }
+    say(text.stale, 'error');
+    overlaySay(text.staleShort, 'bad');
+    afterSaveBox.innerHTML = '<div class="scanner-actions"><a class="btn btn--primary" href="' +
+      esc(window.location.pathname) + '">' + esc(text.staleShort) + '</a></div>';
+    return true;
+  }
+
   async function lookup(isbn) {
     /* Its own step rather than a line under the back button.
      *
@@ -413,6 +428,11 @@
       var message = reply.data.error || fill(text.invalidIsbn, 'code', isbn);
       say(message, 'error');
       overlaySay(message, 'bad');
+      flashReticle('miss');
+      backToOrigin();
+      return;
+    }
+    if (isStale(reply)) {
       flashReticle('miss');
       backToOrigin();
       return;
@@ -636,6 +656,10 @@
       return;
     }
 
+    if (isStale(reply)) {
+      button.disabled = false;
+      return;
+    }
     if (!reply.data.saved) {
       say(reply.data.error || text.error, 'error');
       button.disabled = false;
@@ -824,6 +848,11 @@
       reply = await post('/api/cover', body);
     } catch (error) {
       say(text.error, 'error');
+      return;
+    }
+    if (isStale(reply)) {
+      frame.classList.remove('scanner-frame--portrait');
+      backToOrigin();
       return;
     }
     if (!reply.data || !reply.data.saved) {

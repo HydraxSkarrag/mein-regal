@@ -180,5 +180,7 @@ declare(strict_types=1);
     'count'       => t('scan.count', ['count' => '{count}']),
     'error'       => t('error.500.title'),
     'serverError' => t('scan.server.error'),
+    'stale'       => t('scan.stale'),
+    'staleShort'  => t('scan.stale.short'),
 ]) ?>
 </script>

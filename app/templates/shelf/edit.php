@@ -141,8 +141,9 @@ $value = static fn (?string $v): string => $v ?? '';
         <input id="tags" type="text" name="tags" value="<?= e($tagList) ?>" autocomplete="off">
         <?php /* Filled by tags.js with the new names that were picked as
                  genres. Empty without JavaScript, and then everything new is
-                 a label - the default the whole shelf runs on. */ ?>
-        <input type="hidden" name="new_genres" id="new-genres" value="">
+                 a label - the default the whole shelf runs on. Comes back
+                 filled when a save was turned down. */ ?>
+        <input type="hidden" name="new_genres" id="new-genres" value="<?= e($newGenres) ?>">
         <p class="note"><?= e(t('edit.tags.hint')) ?></p>
       </div>
 
@@ -181,9 +182,18 @@ $value = static fn (?string $v): string => $v ?? '';
             'cover' => $cover,
             'view'  => $view,
         ]) ?></div>
+        <?php /* Two fields on a phone, one at a desk. With capture the phone
+                 goes straight to the camera and never shows the pictures it
+                 has; without it, some phones offer the pictures and no camera.
+                 So each gets its own, and the camera one is hidden where there
+                 is none to open. */ ?>
+        <div class="field field--camera">
+          <label for="cover_photo"><?= e(t('edit.cover.photo')) ?></label>
+          <input id="cover_photo" type="file" name="cover_photo" accept="image/*" capture="environment">
+        </div>
         <div class="field">
           <label for="cover"><?= e(t('edit.cover.upload')) ?></label>
-          <input id="cover" type="file" name="cover" accept="image/*" capture="environment">
+          <input id="cover" type="file" name="cover" accept="image/*">
           <p class="note"><?= e(t('edit.cover.hint')) ?></p>
         </div>
 

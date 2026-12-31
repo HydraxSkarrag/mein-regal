@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace App\Controller;
 
 use App\Content\DefaultPages;
+use App\Core\ErrorLog;
 use App\Core\Request;
 use App\Core\Response;
 use App\Http\Application;
@@ -72,7 +73,7 @@ final class SetupController
                 $this->app->translator->locale()
             );
         } catch (Throwable $e) {
-            error_log('[regal] setup failed: ' . $e->getMessage());
+            ErrorLog::record($e, 'creating the first account');
 
             return $this->render(t('error.500.title'), $email, $name);
         }
@@ -118,7 +119,7 @@ final class SetupController
                 );
             }
         } catch (Throwable $e) {
-            error_log('[regal] seeding the legal pages failed: ' . $e->getMessage());
+            ErrorLog::record($e, 'writing the first legal pages');
         }
     }
 

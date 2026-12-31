@@ -111,11 +111,11 @@ final class PageController
 
         if ($request->isPost()) {
             if (!$this->app->csrf->isValid($request->allPost())) {
-                return $this->form($slug, $page, $locale, t('error.csrf'));
+                return $this->form($slug, $page, $locale, t('error.csrf'), $request);
             }
             $title = trim($request->post('title'));
             if ($title === '') {
-                return $this->form($slug, $page, $locale, t('edit.title.required'));
+                return $this->form($slug, $page, $locale, t('edit.title.required'), $request);
             }
 
             $this->app->pages->save(
@@ -156,7 +156,7 @@ final class PageController
         ]);
     }
 
-    private function form(string $slug, ?array $page, string $locale, string $error = ''): Response
+    private function form(string $slug, ?array $page, string $locale, string $error = '', ?Request $sent = null): Response
     {
         /*
          * An unwritten legal page opens with the standard text already in the
@@ -183,6 +183,13 @@ final class PageController
                     'updated_at' => '',
                 ];
             }
+        }
+
+        // Turned down, and shown again as it was sent. A legal text is an
+        // afternoon's work and a page left open for one is exactly the page
+        // whose form has gone stale.
+        if ($sent !== null && $sent->allPost() !== []) {
+            $page = ['title' => $sent->post('title'), 'body' => $sent->post('body')] + ($page ?? []);
         }
 
         $body = $this->app->view->render('pages.edit', [
