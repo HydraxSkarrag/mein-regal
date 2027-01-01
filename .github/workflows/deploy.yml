@@ -46,6 +46,11 @@ on:
         # not take away what came after. And nothing about the database moves
         # with it - after a schema change, going back is a database question
         # before it is a deploy question.
+      full:
+        description: "Upload every file, not only the changed ones - after something was changed on the server by hand"
+        required: false
+        type: boolean
+        default: false
 
 # A second run started while one is uploading waits for it instead of
 # cancelling it. A deploy stopped halfway leaves the server with part of one
@@ -116,6 +121,26 @@ jobs:
       # LFTP_PASSWORD), not the command line, so it is not in the process list
       # of a shared runner.
       #
+      # Only what changed goes up. Every file costs a second or two whatever
+      # its size, so sending all 160 took over six minutes, nearly all of it
+      # for files the server already had.
+      #
+      # What the server has is written down there: .deployed-app, a list of
+      # every file with its checksum, beside config.php and so above the
+      # document root. Files whose line is not in that list are copied into a
+      # folder of their own, and the two passes below run on that folder
+      # instead of the checkout - same order, same excludes, fewer files.
+      # Checksums rather than the last commit, so that going back to an older
+      # commit is a deploy like any other.
+      #
+      # In doubt it is everything: with no list, with a list made under other
+      # excludes, with "full" ticked. And the list is taken away before the
+      # first file goes up and put back after the last, so a deploy that broke
+      # off leaves none, and the next one repairs it by sending everything.
+      #
+      # What it cannot know is a file changed on the server by hand. "full"
+      # is for that.
+      #
       # Every file is written under a temporary name and renamed into place
       # (xfer:use-temp-file, --overwrite). Without that, lftp removes the old
       # file first and uploads the new one after it, and for a second or so
@@ -161,7 +186,9 @@ jobs:
           LFTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
           FTP_VERIFY_CERT: ${{ vars.FTP_VERIFY_CERT }}
           TARGET: ${{ github.event.inputs.server_dir }}
+          FULL: ${{ github.event.inputs.full }}
         run: |
+          ROOT="${TARGET%/}"
           VERIFY=yes
           if [ "${FTP_VERIFY_CERT:-true}" = "false" ]; then
             VERIFY=no
@@ -189,8 +216,7 @@ jobs:
           # takes only it - the two lists must name the same three patterns.
           SKIP_CODE="--exclude '\.php$' --exclude '(^|/)\.htaccess$' --exclude '(^|/)\.user\.ini$'"
           ONLY_CODE="--include '\.php$' --include '(^|/)\.htaccess$' --include '(^|/)\.user\.ini$'"
-          lftp -c "
-            set cmd:fail-exit true;
+          CONNECT="set cmd:fail-exit true;
             set ftp:ssl-force true;
             set ftp:ssl-protect-data true;
             set ssl:verify-certificate $VERIFY;
@@ -198,9 +224,39 @@ jobs:
             set net:max-retries 3;
             set net:timeout 20;
             set xfer:use-temp-file yes;
-            open --env-password -u '$FTP_USERNAME' '$FTP_SERVER';
+            open --env-password -u '$FTP_USERNAME' '$FTP_SERVER';"
+          WORK="$(mktemp -d)"
+          # changed <checkout> <name> <rules>: puts the files to send into
+          # $WORK/<name>/ and the new list into $WORK/<name>.list.
+          changed() {
+            local new="$WORK/$2.list" old="$WORK/$2.old" names="$WORK/$2.names"
+            mkdir -p "$WORK/$2"
+            : > "$old"
+            {
+              printf 'rules %s\n' "$(printf '%s' "$3" | sha256sum | cut -d' ' -f1)"
+              (cd "$1" && git ls-files -z . | xargs -0 sha256sum)
+            } > "$new"
+            if [ "$FULL" = "true" ]; then
+              echo "$2: every file, as asked."
+            elif ! lftp -c "$CONNECT get '$ROOT/.deployed-$2' -o '$old.got';" 2>/dev/null; then
+              echo "$2: no list on the server, so every file."
+            elif [ "$(head -n1 "$old.got")" != "$(head -n1 "$new")" ]; then
+              echo "$2: the list was made under other rules, so every file."
+            else
+              mv "$old.got" "$old"
+            fi
+            # A line is 64 characters of checksum, two of space, and the path.
+            { grep -vxFf "$old" "$new" || true; } | sed '/^rules /d' | cut -c67- > "$names"
+            (cd "$1" && tar -cf - -T "$names") | tar -xf - -C "$WORK/$2"
+            echo "$2: $(wc -l < "$names" | tr -d ' ') files differ from the server's list (tests and docs among them stay here)."
+          }
+          changed . app "$EXCLUDES $SKIP_CODE $ONLY_CODE"
+          lftp -c "$CONNECT
+            rm -f '$ROOT/.deployed-app';
+            lcd '$WORK/app';
             mirror --reverse --overwrite --verbose --parallel=1 \
               $EXCLUDES $SKIP_CODE ./ '$TARGET';
             mirror --reverse --overwrite --verbose --parallel=1 \
               $ONLY_CODE $EXCLUDES ./ '$TARGET';
+            put '$WORK/app.list' -o '$ROOT/.deployed-app';
           "

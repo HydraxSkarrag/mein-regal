@@ -504,6 +504,12 @@ runs in two passes: first everything that does not run (CSS, JS, fonts,
 images), then the PHP, `.htaccess` and `.user.ini`, so a page never points at a
 file that has not arrived yet. A second deploy started during one waits for it.
 
+Only changed files go up. The workflow keeps a list of what it uploaded, with
+checksums, as `.deployed-app` in the project folder and compares against it.
+Without that list — the first deploy, or one that broke off halfway — everything
+is uploaded. Tick `full` to ask for that, for instance after changing a file on
+the server by hand.
+
 The repository root is uploaded into the project folder. Never touched:
 `config.php`, `storage/` and `public/covers/` — the cover photographs, which exist
 only on the server.
