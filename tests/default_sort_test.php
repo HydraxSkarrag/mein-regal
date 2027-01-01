@@ -30,6 +30,12 @@ Assert::same('the read ones keep it', $defaultSort('read', 'read'), 'read');
 Assert::same('the abandoned ones too, they can carry a date', $defaultSort('read', 'abandoned'), 'read');
 Assert::same('another default holds for the pile as well', $defaultSort('title', 'unread'), 'title');
 
+Assert::same(
+    'a year of reading is in the order it was read, whatever the setting',
+    (new ReflectionMethod(ShelfController::class, 'defaultSort'))->invoke(null, 'title', '', '2026'),
+    'read'
+);
+
 Assert::group('Default sort: the sample offers what exists');
 
 $sample = require PROJECT_ROOT . '/config.sample.php';

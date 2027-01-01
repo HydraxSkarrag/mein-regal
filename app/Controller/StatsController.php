@@ -32,18 +32,9 @@ final class StatsController
     /** The public page: the shape of the collection, identical for everyone. */
     public function page(Request $request): Response
     {
-        /*
-         * Openable, and open by default.
-         *
-         * Somebody who does not want the figures published should not have to
-         * settle for a hidden link, so the page itself asks for a sign-in
-         * rather than merely disappearing from the navigation.
-         */
-        if (!$this->app->publicStats()) {
-            $guard = $this->app->requireSignIn();
-            if ($guard !== null) {
-                return $guard;
-            }
+        $guard = $this->guard();
+        if ($guard !== null) {
+            return $guard;
         }
 
         $owner = $this->app->ownerId;
@@ -58,6 +49,8 @@ final class StatsController
             'genres'         => $this->app->tags->listWithCounts($owner, 10),
             'ratings'        => $ratings,
             'finishedYears'  => $this->app->books->finishedPerYear($owner),
+            'readUndated'    => $this->app->books->countReadUndated($owner),
+            'thisYear'       => (int) date('Y'),
             'publishedYears' => $this->publishedYears($owner),
             'view'           => $this->app->view,
         ]);
@@ -68,6 +61,61 @@ final class StatsController
             'current'   => 'stats',
             'canonical' => $this->app->url('/stats'),
         ]));
+    }
+
+    /**
+     * One year of reading, on a page of its own.
+     *
+     * The statistics page stays what it was: the shape of the collection, at
+     * a glance. Who wants to know more about a year presses it there and gets
+     * the months here, and the books themselves one step on, in the shelf -
+     * which already knows how to show, sort and page through them.
+     */
+    public function year(Request $request, array $params): Response
+    {
+        $guard = $this->guard();
+        if ($guard !== null) {
+            return $guard;
+        }
+
+        $owner = $this->app->ownerId;
+        $thisYear = (int) date('Y');
+        // The running year always has a page, also on the first of January.
+        $years = $this->app->books->finishedPerYear($owner) + [$thisYear => 0];
+        krsort($years);
+
+        $asked = (string) ($params['year'] ?? '');
+        $year = (int) $asked;
+        if ((string) $year !== $asked || !isset($years[$year])) {
+            return $this->app->notFound();
+        }
+
+        $body = $this->app->view->render('stats.year', [
+            'year'     => $year,
+            'years'    => array_keys($years),
+            'read'     => $this->app->books->readIn($owner, $year),
+            'thisYear' => $thisYear,
+            'view'     => $this->app->view,
+        ]);
+
+        return Response::html($this->app->view->render('layout.base', [
+            'content'   => $body,
+            'title'     => t('stats.read.in', ['year' => (string) $year]),
+            'current'   => 'stats',
+            'canonical' => $this->app->url('/stats/' . $year),
+        ]));
+    }
+
+    /**
+     * Openable, and open by default.
+     *
+     * Somebody who does not want the figures published should not have to
+     * settle for a hidden link, so the pages themselves ask for a sign-in
+     * rather than merely disappearing from the navigation.
+     */
+    private function guard(): ?Response
+    {
+        return $this->app->publicStats() ? null : $this->app->requireSignIn();
     }
 
     /** The owner's dashboard. Everything the public page deliberately omits. */

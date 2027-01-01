@@ -8,20 +8,13 @@
  */
 declare(strict_types=1);
 
-$formSessions = sys_get_temp_dir() . '/regal-forms-' . bin2hex(random_bytes(4));
-mkdir($formSessions);
-$formOutput = (string) shell_exec(implode(' ', array_map(escapeshellarg(...), [
-    PHP_BINARY, '-d', 'session.save_path=' . $formSessions, '-d', 'session.use_cookies=0',
-    '-d', 'session.cache_limiter=', '-d', 'display_errors=stderr', __DIR__ . '/support/form_answers.php',
-])));
-array_map(unlink(...), glob($formSessions . '/*') ?: []);
-rmdir($formSessions);
-$form = json_decode($formOutput, true);
+require_once __DIR__ . '/support/form_answers_run.php';
+
+$form = regal_form_answers();
 
 Assert::group('A rejected save keeps what was typed');
 
-Assert::true('the forms were answered', is_array($form) && $form['signedIn'] === true);
-$form = is_array($form) ? $form : [];
+Assert::true('the forms were answered', ($form['signedIn'] ?? false) === true);
 
 foreach (['wrongIsbn' => 'a wrong ISBN', 'takenIsbn' => 'an ISBN another book has', 'stale' => 'a stale page', 'noTitle' => 'no title'] as $case => $name) {
     $html = (string) ($form[$case]['body'] ?? '');

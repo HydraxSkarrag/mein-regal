@@ -523,7 +523,7 @@ final class BookController
     /** Which query parameters may travel back with a status change. */
     private const SHELF_QUERY = [
         'q', 'status', 'tag', 'series', 'author', 'language', 'rating',
-        'review', 'cover', 'isbn', 'missing', 'sort', 'dir', 'page',
+        'review', 'cover', 'isbn', 'missing', 'read', 'sort', 'dir', 'page',
     ];
 
     /**

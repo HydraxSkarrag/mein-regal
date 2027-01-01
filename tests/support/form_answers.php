@@ -103,4 +103,26 @@ foreach (['stale' => ['Impressum neu', 'stale'], 'noTitle' => ['', $token]] as $
 
 $answers['farPage'] = (new ShelfController($app))->index(new Request('GET', '/', ['page' => '9223372036854775807']))->status();
 
+// ---- a year of reading, as tests/reading_year_test.php asks for it
+$year = (int) date('Y');
+$last = (string) ($year - 1);
+$books->insert(1, ['title' => 'Im Maerz', 'reading_status' => 'read', 'finished_at' => $last . '-03-14', 'page_count' => 300]);
+$stats = new App\Controller\StatsController($app);
+$answers['years']['page'] = $stats->page(new Request('GET', '/stats'))->body();
+foreach ([$last, (string) $year, (string) ($year - 2), '2026x', '0' . $last, '99999999999999999999'] as $asked) {
+    $response = $stats->year(new Request('GET', '/stats/' . $asked), ['year' => $asked]);
+    $answers['years']['asked'][] = ['status' => $response->status(), 'body' => $response->body()];
+}
+$answers['years']['shelf'] = (new ShelfController($app))->index(new Request('GET', '/', ['read' => $last]))->body();
+$answers['years']['nonsense'] = (new ShelfController($app))->index(new Request('GET', '/', ['read' => "20' OR"]))->status();
+$private = new Application(
+    new Config(['site_url' => 'http://localhost', 'public_stats' => false]),
+    new Request('GET', '/', [], [], ['REMOTE_ADDR' => '127.0.0.1']),
+    $pdo
+);
+unset($_SESSION['user_id']);
+$private = new Application($private->config, $private->request, $pdo);
+$answers['years']['private'] = (new App\Controller\StatsController($private))
+    ->year(new Request('GET', '/stats/' . $last), ['year' => $last])->status();
+
 echo json_encode($answers, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);

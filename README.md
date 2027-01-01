@@ -36,6 +36,7 @@ installation puts on the screen.
   format, with a preview of every book before anything is written - and the
   export taken just before is the way back.
 - **Statistics** in public — `'public_stats' => false` keeps them to yourself —
+  with a page for every year of reading, its months and its books,
   and a **dashboard** with data quality and a to-do list in private.
 - **Review links.** Point it at a WordPress blog and it matches the blog's posts
   against the shelf - on the ISBN in the post first, on title and author second -

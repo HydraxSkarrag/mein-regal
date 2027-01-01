@@ -522,6 +522,14 @@ final class BookRepository
             $conditions[] = 'b.reading_status = ?';
             $parameters[] = $filters['status'];
         }
+        /* Read in one year: the date says when, the status says that it was.
+           Both, because a date alone is also on a book that was given up, and
+           stays on one that has been taken up again - and that one is being
+           read, not read. */
+        if (($filters['read'] ?? '') !== '') {
+            $conditions[] = "b.reading_status = 'read' AND b.finished_at BETWEEN ? AND ?";
+            array_push($parameters, $filters['read'] . '-01-01', $filters['read'] . '-12-31');
+        }
         if (($filters['language'] ?? '') !== '') {
             $conditions[] = 'b.language = ?';
             $parameters[] = $filters['language'];
@@ -762,17 +770,25 @@ final class BookRepository
         return $atLeast;
     }
 
-    /** @return array<string,int|float|null> */
+    /**
+     * The shelf in a few figures.
+     *
+     * The pages are those of the books marked as read, with or without a
+     * date: shown as "pages read", they used to include the unread pile. When
+     * a book was read long ago nobody can say any more, that it was they can.
+     *
+     * @return array<string,int|float|null>
+     */
     public function totals(int $ownerId): array
     {
         $statement = $this->pdo->prepare(
-            'SELECT COUNT(*)               AS books,
-                    SUM(page_count)        AS pages,
+            "SELECT COUNT(*)               AS books,
+                    SUM(CASE WHEN reading_status = 'read' THEN page_count END) AS pages,
                     SUM(price)             AS spend,
                     AVG(rating)            AS avg_rating,
                     COUNT(isbn13)          AS with_isbn,
                     COUNT(rating)          AS with_rating
-               FROM books WHERE owner_id = ?'
+               FROM books WHERE owner_id = ?"
         );
         $statement->execute([$ownerId]);
 
@@ -781,9 +797,12 @@ final class BookRepository
     }
 
     /**
-     * Books finished per calendar year. Reads the date column directly rather
-     * than using a date function, because MySQL and SQLite spell those
-     * differently and the format stored is a plain ISO date either way.
+     * Books read per calendar year: finished then, and marked as read.
+     *
+     * The same two conditions as the shelf's "read" filter, which is where a
+     * year's number leads. Reads the date column directly rather than using a
+     * date function, because MySQL and SQLite spell those differently and the
+     * format stored is a plain ISO date either way.
      *
      * @return array<int,int>
      */
@@ -792,7 +811,7 @@ final class BookRepository
         $statement = $this->pdo->prepare(
             'SELECT SUBSTR(finished_at, 1, 4) AS y, COUNT(*) AS n
                FROM books
-              WHERE owner_id = ? AND finished_at IS NOT NULL AND finished_at <> \'\'
+              WHERE owner_id = ? AND reading_status = \'read\' AND finished_at IS NOT NULL
               GROUP BY y ORDER BY y ASC'
         );
         $statement->execute([$ownerId]);
@@ -803,6 +822,44 @@ final class BookRepository
         }
 
         return $years;
+    }
+
+    /**
+     * One year of reading: the books, their pages, and how they fell into it.
+     *
+     * Through the shelf's own filter, so that the number here and the list it
+     * links to cannot say different things.
+     *
+     * @return array{books: int, pages: int, months: array<int,int>} months 1 to 12, empty ones included
+     */
+    public function readIn(int $ownerId, int $year): array
+    {
+        [$where, $parameters] = $this->buildWhere($ownerId, ['read' => sprintf('%04d', $year)]);
+        $statement = $this->pdo->prepare(
+            "SELECT SUBSTR(b.finished_at, 6, 2) AS m, COUNT(*) AS n, SUM(b.page_count) AS pages
+               FROM books b {$where['join']} WHERE {$where['sql']} GROUP BY m"
+        );
+        $statement->execute($parameters);
+
+        $read = ['books' => 0, 'pages' => 0, 'months' => array_fill(1, 12, 0)];
+        foreach ($statement->fetchAll() as $row) {
+            $read['months'][(int) $row['m']] = (int) $row['n'];
+            $read['books'] += (int) $row['n'];
+            $read['pages'] += (int) $row['pages'];
+        }
+
+        return $read;
+    }
+
+    /** Books marked as read that do not say when, and so belong to no year. */
+    public function countReadUndated(int $ownerId): int
+    {
+        $statement = $this->pdo->prepare(
+            "SELECT COUNT(*) FROM books WHERE owner_id = ? AND reading_status = 'read' AND finished_at IS NULL"
+        );
+        $statement->execute([$ownerId]);
+
+        return (int) $statement->fetchColumn();
     }
 
     /** How complete the catalogue is, field by field - the dashboard's to-do list. */

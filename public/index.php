@@ -123,6 +123,7 @@ $app->router->post('/book/new', $books->blank(...));
 
 $app->router->get('/book/{slug}', $shelf->detail(...));
 $app->router->get('/stats', $stats->page(...));
+$app->router->get('/stats/{year}', $stats->year(...));
 $app->router->get('/project', $pages->project(...));
 $app->router->get('/robots.txt', $pages->robots(...));
 $app->router->get('/sitemap.xml', $pages->sitemap(...));

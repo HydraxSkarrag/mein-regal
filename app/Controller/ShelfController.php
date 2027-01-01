@@ -39,9 +39,12 @@ final class ShelfController
     public function index(Request $request): Response
     {
         $status = $this->oneOf($request->query('status'), ['read', 'unread', 'abandoned', 'reading']);
+        $readIn = preg_match('/^[12]\d{3}$/', $request->query('read')) === 1 ? $request->query('read') : '';
         $filters = [
             'search'   => $request->query('q'),
             'status'   => $status,
+            // The books read in one year, which is where /stats/2026 leads.
+            'read'     => $readIn,
             'tag'      => $request->query('tag'),
             'series'   => $request->query('series'),
             'author'   => $request->query('author'),
@@ -64,7 +67,7 @@ final class ShelfController
             'sort'     => $this->oneOf(
                 $request->query('sort'),
                 BookRepository::sorts(),
-                self::defaultSort($this->app->config->str('default_sort'), $status)
+                self::defaultSort($this->app->config->str('default_sort'), $status, $readIn)
             ),
             'dir'      => $this->oneOf($request->query('dir'), ['asc', 'desc']),
         ];
@@ -85,9 +88,15 @@ final class ShelfController
      * alphabet under a heading about reading. Those two selections open with
      * the newest first. Only the default gives way - somebody who picks the
      * sort there gets it.
+     *
+     * A year of reading is the other way round: whatever the shelf opens in,
+     * those books are in the order they were read.
      */
-    private static function defaultSort(string $configured, string $status): string
+    private static function defaultSort(string $configured, string $status, string $readIn = ''): string
     {
+        if ($readIn !== '') {
+            return 'read';
+        }
         if (!in_array($configured, BookRepository::sorts(), true)
             || ($configured === 'read' && in_array($status, ['unread', 'reading'], true))) {
             return 'recent';
@@ -217,6 +226,11 @@ final class ShelfController
             return $rating === '1'
                 ? t('filter.rating.one')
                 : t('filter.rating.from', ['stars' => $rating]);
+        }
+
+        $readIn = (string) ($filters['read'] ?? '');
+        if ($readIn !== '') {
+            return t('stats.read.in', ['year' => $readIn]);
         }
 
         $status = (string) ($filters['status'] ?? '');

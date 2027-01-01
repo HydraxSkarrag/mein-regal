@@ -21,19 +21,24 @@ declare(strict_types=1);
   <label class="visually-hidden" for="q"><?= e(t('shelf.search')) ?></label>
   <input id="q" type="text" name="q" value="<?= e($filters['search'] ?? '') ?>"
          placeholder="<?= e(t('shelf.search')) ?>" autocomplete="off">
-  <?php foreach (['status' => $filters['status'] ?? '', 'tag' => $filters['tag'] ?? '', 'sort' => $chosenSort] as $keep => $value): ?>
+  <?php foreach (['status' => $filters['status'] ?? '', 'read' => $filters['read'] ?? '', 'tag' => $filters['tag'] ?? '', 'sort' => $chosenSort] as $keep => $value): ?>
     <?php if ($value !== ''): ?>
   <input type="hidden" name="<?= e($keep) ?>" value="<?= e($value) ?>">
     <?php endif; ?>
   <?php endforeach; ?>
 </form>
 
+<?php /* A year of reading is a selection of the read ones, so that chip is the
+         lit one - and pressing any of them leaves the year behind. Kept, it
+         would make "Ungelesen" an empty shelf and "Alle" a lie. */
+  $chosenStatus = ($filters['read'] ?? '') !== '' ? 'read' : ($filters['status'] ?? '');
+?>
 <div class="chips">
-  <a class="chip" href="<?= e($urlFor(['status' => ''])) ?>"
-     aria-current="<?= ($filters['status'] ?? '') === '' ? 'true' : 'false' ?>"><?= e(t('shelf.all')) ?></a>
+  <a class="chip" href="<?= e($urlFor(['status' => '', 'read' => ''])) ?>"
+     aria-current="<?= $chosenStatus === '' ? 'true' : 'false' ?>"><?= e(t('shelf.all')) ?></a>
   <?php foreach ($statusCounts as $status => $count): ?>
-  <a class="chip" href="<?= e($urlFor(['status' => $status])) ?>"
-     aria-current="<?= ($filters['status'] ?? '') === $status ? 'true' : 'false' ?>"><?= e(t('status.' . $status)) ?> <?= e($formatter->number($count)) ?></a>
+  <a class="chip" href="<?= e($urlFor(['status' => $status, 'read' => ''])) ?>"
+     aria-current="<?= $chosenStatus === $status ? 'true' : 'false' ?>"><?= e(t('status.' . $status)) ?> <?= e($formatter->number($count)) ?></a>
   <?php endforeach; ?>
 </div>
 

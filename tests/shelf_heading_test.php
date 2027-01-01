@@ -197,3 +197,6 @@ Assert::same(
  * this was the seventh filter that came out as "Alle Bücher". */
 Assert::same('four stars and up says so', heading(['rating' => '4']), t('filter.rating.from', ['stars' => '4']));
 Assert::same('and one star has its own line, singular', heading(['rating' => '1']), t('filter.rating.one'));
+
+Assert::same('a year of reading names the year', heading(['read' => '2026']), t('stats.read.in', ['year' => '2026']));
+Assert::same('a genre within it names the genre', heading(['read' => '2026', 'tag' => 'krimi'], null, ['tag' => 'Krimi']), 'Krimi');

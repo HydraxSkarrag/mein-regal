@@ -28,16 +28,38 @@ $books = (int) ($totals['books'] ?? 0);
     <div class="label"><?= e(t('stats.authors')) ?></div>
     <div class="value"><?= e($formatter->number($authorCount)) ?></div>
   </div>
+  <?php if ($finishedYears !== []): ?>
+  <a class="metric" href="/stats/<?= e((string) $thisYear) ?>">
+    <div class="label"><?= e(t('stats.read.in', ['year' => (string) $thisYear])) ?></div>
+    <div class="value"><?= e($formatter->number($finishedYears[$thisYear] ?? 0)) ?></div>
+  </a>
+  <?php endif; ?>
 </div>
 
 <?php if ($finishedYears !== []): ?>
 <h2><?= e(t('stats.per.year')) ?></h2>
+<?php
+  /* Each year leads to its own page, which is what keeps this one short. And
+     the books that are in no column are named: on a shelf that was imported
+     they are most of the read ones, and a chart that leaves two thirds out
+     without a word is taken for the whole. */
+  $running = array_key_last($finishedYears) === $thisYear;
+  $yearNotes = [];
+  if ($running) {
+      $yearNotes[] = t('stats.year.running');
+  }
+  if ($readUndated > 0) {
+      $yearNotes[] = t('stats.read.undated', ['count' => $formatter->number($readUndated)]);
+  }
+?>
 <?= $view->render('partials.chart_columns', [
     'series'      => $finishedYears,
     'caption'     => t('stats.per.year'),
     'formatter'   => $formatter,
-    'partialLast' => array_key_last($finishedYears) === (int) date('Y'),
-    'note'        => array_key_last($finishedYears) === (int) date('Y') ? t('stats.year.running') : '',
+    'partialLast' => $running,
+    'showValues'  => count($finishedYears) <= 12,
+    'href'        => static fn (int|string $year): string => '/stats/' . $year,
+    'note'        => implode(' ', $yearNotes),
 ]) ?>
 <?php endif; ?>
 
